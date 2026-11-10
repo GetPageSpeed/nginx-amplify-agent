@@ -168,8 +168,8 @@ check_python() {
                 ;;
             centos|rhel|amzn)
                 printf "\033[32m Please check and install Python package:\033[0m\n\n"
-                printf "     ${sudo_cmd}yum list ${python_package_rpm}\n"
-                printf "     ${sudo_cmd}yum install ${python_package_rpm}\n\n"
+                printf "     ${sudo_cmd}${rpm_pkg_cmd:-yum} list ${python_package_rpm}\n"
+                printf "     ${sudo_cmd}${rpm_pkg_cmd:-yum} install ${python_package_rpm}\n\n"
                 ;;
         esac
         exit 1
@@ -211,6 +211,21 @@ check_downloader() {
             downloader_opts="-q -O -"
         else
             printf "\033[31m no curl or wget found, exiting.\033[0m\n\n"
+            exit 1
+        fi
+    fi
+}
+
+# Pick the RPM package manager. yum stays first so hosts that have it run the
+# same command as before; EL8+ images without the yum compat package get dnf.
+detect_rpm_pkg_cmd() {
+    if command -V yum > /dev/null 2>&1; then
+        rpm_pkg_cmd="yum"
+    else
+        if command -V dnf > /dev/null 2>&1; then
+            rpm_pkg_cmd="dnf"
+        else
+            printf "\033[31m no yum or dnf found, exiting.\033[0m\n\n"
             exit 1
         fi
     fi
@@ -320,8 +335,8 @@ enable_epel_el7 () {
 
     epel_release_url="https://archives.fedoraproject.org/pub/archive/epel/7/x86_64/Packages/e/epel-release-7-14.noarch.rpm"
 
-    ${sudo_cmd} yum ${assume_yes} install epel-release > /dev/null 2>&1 || \
-    ${sudo_cmd} yum ${assume_yes} install "${epel_release_url}" > /dev/null 2>&1
+    ${sudo_cmd} ${rpm_pkg_cmd} ${assume_yes} install epel-release > /dev/null 2>&1 || \
+    ${sudo_cmd} ${rpm_pkg_cmd} ${assume_yes} install "${epel_release_url}" > /dev/null 2>&1
 
     if [ $? -eq 0 ]; then
         printf "\033[32m enabled.\033[0m\n"
@@ -549,6 +564,8 @@ case "$os" in
     centos|rhel|amzn)
         printf "\033[32m ${centos_flavor} detected.\033[0m\n"
 
+        detect_rpm_pkg_cmd
+
         incr_step
 
         case "$os$release" in
@@ -592,7 +609,7 @@ case "$os" in
         esac
 
         # Install package
-        update_cmd="yum ${assume_yes} makecache"
+        update_cmd="${rpm_pkg_cmd} ${assume_yes} makecache"
 
         # Configure package version
         if [ -n "${VERSION}" ]; then
@@ -600,21 +617,21 @@ case "$os" in
         fi
 
         # Check if nginx packages are excluded
-        if grep 'exclude.*nginx' /etc/yum.conf | grep -v '#' >/dev/null 2>&1; then
+        if cat /etc/yum.conf /etc/dnf/dnf.conf 2>/dev/null | grep 'exclude.*nginx' | grep -v '#' >/dev/null 2>&1; then
             printf "\n"
-            printf "\033[32m Packages with the 'nginx' names are excluded in /etc/yum.conf - proceed with install (y/n)? \033[0m"
+            printf "\033[32m Packages with the 'nginx' names are excluded in the ${rpm_pkg_cmd} config - proceed with install (y/n)? \033[0m"
 
             read answer
             printf "\n"
 
             if [ "${answer}" = "y" -o "${answer}" = "Y" ]; then
-                install_cmd="yum ${assume_yes} --disableexcludes=main install"
+                install_cmd="${rpm_pkg_cmd} ${assume_yes} --disableexcludes=main install"
             else
                 printf "\033[31m exiting.\033[0m\n"
                 exit 1
             fi
         else
-            install_cmd="yum ${assume_yes} install"
+            install_cmd="${rpm_pkg_cmd} ${assume_yes} install"
         fi
 
         install_deb_or_rpm
