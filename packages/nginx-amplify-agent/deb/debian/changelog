@@ -1,3 +1,9 @@
+nginx-amplify-agent (1.8.20-1) stable; urgency=medium
+
+  * Collect stub_status and NGINX Plus API metrics over a unix socket.
+
+ -- GetPageSpeed <info@getpagespeed.com>  Tue, 01 Dec 2026 12:00:00 +0700
+
 nginx-amplify-agent (1.8.19-3) stable; urgency=medium
 
   * RPM only: install on Amazon Linux 2 with EPEL enabled.

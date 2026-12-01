@@ -12,6 +12,7 @@ launchers =
 #user = nginx
 #configfile = /etc/nginx/nginx.conf
 #stub_status = /nginx_status
+# on a unix socket: stub_status = unix:/run/nginx-status.sock:/nginx_status
 #plus_status = /status
 #api = /api
 #exclude_logs =

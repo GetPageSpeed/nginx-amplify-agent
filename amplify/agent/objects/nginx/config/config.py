@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 import hashlib
 import json
 import os
@@ -8,7 +7,7 @@ import rstr
 from crossplane.lexer import _iterescape
 
 from amplify.agent.common.context import context
-from amplify.agent.common.util import subp
+from amplify.agent.common.util import http, subp
 from amplify.agent.common.util.glib import glib
 from amplify.agent.common.util.ssl import ssl_analysis
 from amplify.agent.objects.nginx.binary import nginx_v
@@ -20,26 +19,17 @@ __license__ = ""
 __maintainer__ = "Mike Belov"
 __email__ = "dedm@nginx.com"
 
-ERROR_LOG_LEVELS = (
-    'debug',
-    'info',
-    'notice',
-    'warn',
-    'error',
-    'crit',
-    'alert',
-    'emerg'
-)
+ERROR_LOG_LEVELS = ("debug", "info", "notice", "warn", "error", "crit", "alert", "emerg")
 
 
 def _enquote(arg):
     if not arg or any(char.isspace() for char in _iterescape(arg)):
-        return repr(arg).decode('string_escape')
+        return repr(arg).decode("string_escape")
     else:
         return arg
 
 
-class NginxConfig(object):
+class NginxConfig:
     """
     Nginx config representation **for a running NGINX instance**
 
@@ -81,7 +71,7 @@ class NginxConfig(object):
         self.parser = None
 
     def full_parse(self, include_ssl_certs=True):
-        context.log.debug('parsing full tree of %s' % self.filename)
+        context.log.debug(f"parsing full tree of {self.filename}")
 
         # parse raw data
         try:
@@ -89,8 +79,8 @@ class NginxConfig(object):
             self.parser.parse(include_ssl_certs=include_ssl_certs)
             self._handle_parse()
         except Exception as e:
-            context.log.error('failed to parse config at %s (due to %s)' % (self.filename, e.__class__.__name__))
-            context.log.debug('additional info:', exc_info=True)
+            context.log.error(f"failed to parse config at {self.filename} (due to {e.__class__.__name__})")
+            context.log.debug("additional info:", exc_info=True)
             self._setup_parser()  # Re-init parser to discard partial data (if any)
 
         # Post-handling
@@ -108,10 +98,13 @@ class NginxConfig(object):
 
         # dump access log files, access log formats, and error log files to the debug log
         context.log.debug(
-            'parsed log formats, access logs, and error logs:' +
-            '\nlog formats: ' + json.dumps(self.log_formats, indent=4, sort_keys=True) +
-            '\naccess logs: ' + json.dumps(self.access_logs, indent=4, sort_keys=True) +
-            '\nerror logs: ' + json.dumps(self.error_logs, indent=4, sort_keys=True)
+            "parsed log formats, access logs, and error logs:"
+            + "\nlog formats: "
+            + json.dumps(self.log_formats, indent=4, sort_keys=True)
+            + "\naccess logs: "
+            + json.dumps(self.access_logs, indent=4, sort_keys=True)
+            + "\nerror logs: "
+            + json.dumps(self.error_logs, indent=4, sort_keys=True)
         )
 
     def _handle_parse(self):
@@ -150,8 +143,8 @@ class NginxConfig(object):
             self._setup_parser()
 
         files, directories = self.parser.get_structure(include_ssl_certs=include_ssl_certs)
-        context.log.debug('found %s files for %s' % (len(files.keys()), self.filename))
-        context.log.debug('found %s directories for %s' % (len(directories.keys()), self.filename))
+        context.log.debug(f"found {len(files.keys())} files for {self.filename}")
+        context.log.debug(f"found {len(directories.keys())} directories for {self.filename}")
 
         # always teardown the parser
         self._teardown_parser()
@@ -163,7 +156,7 @@ class NginxConfig(object):
         Returns the total size of a config tree
         :return: int size in bytes
         """
-        return sum(data['size'] for data in self.files.values())
+        return sum(data["size"] for data in self.files.values())
 
     def _collect_data(self, block, ctx=None):
         """
@@ -175,92 +168,90 @@ class NginxConfig(object):
         ctx = ctx if ctx is not None else {}
 
         def usable_log_args(args):
-            is_disabled = not args or args[0] == 'off'
-            uses_variable = any('$' in arg for arg in args if not arg.startswith('if='))
+            is_disabled = not args or args[0] == "off"
+            uses_variable = any("$" in arg for arg in args if not arg.startswith("if="))
             return not is_disabled and not uses_variable
 
         for stmt in block:
-            directive = stmt['directive']
-            args = stmt['args']
+            directive = stmt["directive"]
+            args = stmt["args"]
 
-            if directive == 'error_log' and usable_log_args(args):
-                path = args[0].replace('"', '').replace("'", '')
+            if directive == "error_log" and usable_log_args(args):
+                path = args[0].replace('"', "").replace("'", "")
                 # if not syslog, assume it is a file...if not starts with '/' assume relative path
-                if not path.startswith('syslog') and not path.startswith('/'):
+                if not path.startswith("syslog") and not path.startswith("/"):
                     path = os.path.join(self.prefix, path)
 
                 if path not in self.error_logs:
                     if len(args) > 1 and args[1] in ERROR_LOG_LEVELS:
-                        self.error_logs[path] = {'log_level': args[1]}
+                        self.error_logs[path] = {"log_level": args[1]}
                     else:
-                        self.error_logs[path] = {'log_level': 'error'}  # nginx default log level
+                        self.error_logs[path] = {"log_level": "error"}  # nginx default log level
 
-            elif directive == 'access_log' and usable_log_args(args):
-                path = args[0].replace('"', '').replace("'", '')
+            elif directive == "access_log" and usable_log_args(args):
+                path = args[0].replace('"', "").replace("'", "")
                 # if not syslog, assume it is a file...if not starts with '/' assume relative path
-                if not path.startswith('syslog') and not path.startswith('/'):
+                if not path.startswith("syslog") and not path.startswith("/"):
                     path = os.path.join(self.prefix, path)
 
                 format = args[1] if len(args) > 1 else None
-                self.access_logs[path] = {'log_format': format}
+                self.access_logs[path] = {"log_format": format}
 
-            elif directive == 'log_format':
+            elif directive == "log_format":
                 name, strings = args[0], args[1:]
 
                 # disregard the (optional) escape parameter
-                if len(strings) > 1 and strings[0].startswith('escape='):
+                if len(strings) > 1 and strings[0].startswith("escape="):
                     strings.pop(0)
 
-                self.log_formats[name] = ''.join(
-                    x.encode('utf-8').decode('unicode_escape') for x in strings
-                )
+                self.log_formats[name] = "".join(x.encode("utf-8").decode("unicode_escape") for x in strings)
 
-            elif directive == 'server' and 'upstream' not in ctx:
+            elif directive == "server" and "upstream" not in ctx:
                 listens = []
-                for inner_stmt in stmt['block']:
-                    if inner_stmt['directive'] == 'listen':
-                        listens.append(inner_stmt['args'][0])
+                for inner_stmt in stmt["block"]:
+                    if inner_stmt["directive"] == "listen":
+                        listens.append(inner_stmt["args"][0])
 
                 if not listens:
-                    listens += ['80', '8000']
+                    listens += ["80", "8000"]
 
                 ip_port = []
                 for listen in listens:
                     try:
                         ip_port.append(self._parse_listen(listen))
-                    except:
-                        context.log.error('failed to parse bad ipv6 listen directive: %s' % listen)
-                        context.log.debug('additional info:', exc_info=True)
+                    except Exception:
+                        context.log.error(f"failed to parse bad ipv6 listen directive: {listen}")
+                        context.log.debug("additional info:", exc_info=True)
 
                 server_ctx = dict(ctx, ip_port=ip_port)
-                for inner_stmt in stmt['block']:
-                    if inner_stmt['directive'] == 'server_name':
-                        server_ctx['server_name'] = inner_stmt['args'][0]
+                for inner_stmt in stmt["block"]:
+                    if inner_stmt["directive"] == "server_name":
+                        server_ctx["server_name"] = inner_stmt["args"][0]
                         break
 
-                for inner_stmt in stmt['block']:
-                    if inner_stmt['directive'] == 'listen':
-                        server_ctx['server_schema'] = 'https' if 'ssl' in inner_stmt['args'] else 'http'
+                for inner_stmt in stmt["block"]:
+                    if inner_stmt["directive"] == "listen":
+                        server_ctx["server_schema"] = "https" if "ssl" in inner_stmt["args"] else "http"
                         break
 
-                self._collect_data(stmt['block'], ctx=server_ctx)
+                self._collect_data(stmt["block"], ctx=server_ctx)
 
-            elif directive == 'upstream':
+            elif directive == "upstream":
                 upstream = args[0]
                 upstream_ctx = dict(ctx, upstream=upstream)
-                self._collect_data(stmt['block'], ctx=upstream_ctx)
+                self._collect_data(stmt["block"], ctx=upstream_ctx)
 
-            elif directive == 'location':
-                location = ' '.join(map(_enquote, args))
+            elif directive == "location":
+                location = " ".join(map(_enquote, args))
                 location_ctx = dict(ctx, location=location)
-                self._collect_data(stmt['block'], ctx=location_ctx)
+                self._collect_data(stmt["block"], ctx=location_ctx)
 
-            elif directive == 'stub_status' and 'ip_port' in ctx:
+            elif directive == "stub_status" and "ip_port" in ctx:
                 for url in self._status_url(ctx):
                     if url not in self.stub_status_urls:
                         self.stub_status_urls.append(url)
 
-            elif (directive == 'status' or self._is_plus_dashboard(stmt, ctx)) and 'ip_port' in ctx:
+            elif (directive == "status" or self._is_plus_dashboard(stmt, ctx)) and "ip_port" in ctx:
                 # use different url builders for external and internal urls
                 for url in self._status_url(ctx, server_preferred=True):
                     if url not in self.plus_status_external_urls:
@@ -272,7 +263,7 @@ class NginxConfig(object):
                     if url not in self.plus_status_internal_urls:
                         self.plus_status_internal_urls.append(url)
 
-            elif directive == 'api' and 'ip_port' in ctx:
+            elif directive == "api" and "ip_port" in ctx:
                 # use different url builders for external and internal urls
                 for url in self._status_url(ctx, server_preferred=True):
                     if url not in self.api_external_urls:
@@ -284,8 +275,8 @@ class NginxConfig(object):
                     if url not in self.api_internal_urls:
                         self.api_internal_urls.append(url)
 
-            elif 'block' in stmt:
-                self._collect_data(stmt['block'], ctx=ctx)
+            elif "block" in stmt:
+                self._collect_data(stmt["block"], ctx=ctx)
 
     @staticmethod
     def _is_plus_dashboard(stmt, ctx):
@@ -299,9 +290,9 @@ class NginxConfig(object):
         Obviously this is not perfect, but it's the best we can do now that the `status`
         directive is gone.
         """
-        correct_directive = stmt['directive'] == 'root'
-        correct_arguments = stmt['args'] == ['/usr/share/nginx/html']
-        correct_location = ctx.get('location', '/').endswith('dashboard.html')
+        correct_directive = stmt["directive"] == "root"
+        correct_arguments = stmt["args"] == ["/usr/share/nginx/html"]
+        correct_location = ctx.get("location", "/").endswith("dashboard.html")
         return correct_directive and correct_arguments and correct_location
 
     @staticmethod
@@ -313,42 +304,47 @@ class NginxConfig(object):
         :param server_preferred: bool - use server_name instead of listen
         :return: [] of urls
         """
-        location = ctx.get('location', '/')
+        location = ctx.get("location", "/")
 
         # remove all modifiers
-        location_parts = location.split(' ')
+        location_parts = location.split(" ")
         final_location_part = location_parts[-1]
 
         # generate a random sting that will fit regex location
-        if location.startswith('~'):
+        if location.startswith("~"):
             try:
                 exact_location = rstr.xeger(final_location_part)
 
                 # check that regex location has / and add it
-                if not exact_location.startswith('/'):
-                    exact_location = '/%s' % exact_location
-            except:
-                context.log.debug('bad regex location: %s' % final_location_part)
+                if not exact_location.startswith("/"):
+                    exact_location = f"/{exact_location}"
+            except Exception:
+                context.log.debug(f"bad regex location: {final_location_part}")
                 exact_location = None
         else:
             exact_location = final_location_part
 
             # if an exact location doesn't have / that's not a working location, we should not use it
-            if not exact_location.startswith('/'):
-                context.log.debug('bad exact location: %s' % final_location_part)
+            if not exact_location.startswith("/"):
+                context.log.debug(f"bad exact location: {final_location_part}")
                 exact_location = None
 
         if exact_location:
-            for ip_port in ctx.get('ip_port'):
+            for ip_port in ctx.get("ip_port"):
                 address, port = ip_port
-                if server_preferred and 'server_name' in ctx:
-                    address = ctx['server_name']
+                if address.startswith("unix:"):
+                    # a socket is only reachable from this host, never from a browser
+                    if not server_preferred:
+                        yield http.unix_url(address[len("unix:") :], exact_location)
+                    continue
+                if server_preferred and "server_name" in ctx:
+                    address = ctx["server_name"]
 
-                schema = 'http'
-                if 'server_schema' in ctx:
-                    schema = ctx['server_schema']
+                schema = "http"
+                if "server_schema" in ctx:
+                    schema = ctx["server_schema"]
 
-                yield '%s://%s:%s%s' % (schema, address, port, exact_location)
+                yield f"{schema}://{address}:{port}{exact_location}"
 
     def run_test(self):
         """
@@ -356,17 +352,17 @@ class NginxConfig(object):
         Saves event info if syntax check was not successful
         """
         start_time = time.time()
-        context.log.info('running %s -t -c %s' % (self.binary, self.filename))
+        context.log.info(f"running {self.binary} -t -c {self.filename}")
         if self.binary:
             try:
-                _, nginx_t_err = subp.call("%s -t -c %s" % (self.binary, self.filename), check=False)
+                _, nginx_t_err = subp.call(f"{self.binary} -t -c {self.filename}", check=False)
                 for line in nginx_t_err:
-                    if 'syntax is' in line and 'syntax is ok' not in line:
+                    if "syntax is" in line and "syntax is ok" not in line:
                         self.test_errors.append(line)
             except Exception as e:
                 exception_name = e.__class__.__name__
-                context.log.error('failed to %s -t -c %s due to %s' % (self.binary, self.filename, exception_name))
-                context.log.debug('additional info:', exc_info=True)
+                context.log.error(f"failed to {self.binary} -t -c {self.filename} due to {exception_name}")
+                context.log.debug("additional info:", exc_info=True)
         end_time = time.time()
         return end_time - start_time
 
@@ -378,15 +374,15 @@ class NginxConfig(object):
         """
         checksums = []
         for file_path, file_data in self.files.items():
-            checksums.append(hashlib.sha256(open(file_path, 'rb').read()).hexdigest())
-            checksums.append(file_data['permissions'])
-            checksums.append(str(file_data['mtime']))
+            checksums.append(hashlib.sha256(open(file_path, "rb").read()).hexdigest())
+            checksums.append(file_data["permissions"])
+            checksums.append(str(file_data["mtime"]))
         for dir_data in self.directories.values():
-            checksums.append(dir_data['permissions'])
-            checksums.append(str(dir_data['mtime']))
+            checksums.append(dir_data["permissions"])
+            checksums.append(str(dir_data["mtime"]))
         for cert in self.ssl_certificates.keys():
-            checksums.append(hashlib.sha256(open(cert, 'rb').read()).hexdigest())
-        return hashlib.sha256('.'.join(checksums).encode('utf-8')).hexdigest()
+            checksums.append(hashlib.sha256(open(cert, "rb").read()).hexdigest())
+        return hashlib.sha256(".".join(checksums).encode("utf-8")).hexdigest()
 
     def _parse_listen(self, listen):
         """
@@ -395,26 +391,28 @@ class NginxConfig(object):
         :param listen: str raw listen
         :return: str ip:port
         """
-        if '[' in listen:
+        if listen.startswith("unix:"):
+            return listen, None
+        if "[" in listen:
             # ipv6
-            parts = list(filter(len, listen.rsplit(']', 1)))
-            address = '%s]' % parts[0]
-            port = '80' if len(parts) == 1 else parts[1].split(':')[1]
+            parts = list(filter(len, listen.rsplit("]", 1)))
+            address = f"{parts[0]}]"
+            port = "80" if len(parts) == 1 else parts[1].split(":")[1]
         else:
             # ipv4
-            parts = list(filter(len, listen.rsplit(':', 1)))
+            parts = list(filter(len, listen.rsplit(":", 1)))
             if len(parts) == 1 and parts[0].isdigit():
-                address, port = '*', parts[0]
+                address, port = "*", parts[0]
             elif len(parts) == 1:
-                address, port = parts[0], '80'
+                address, port = parts[0], "80"
             else:
                 address, port = parts
 
         # standardize address
-        if address in ('*', '0.0.0.0'):
-            address = '127.0.0.1'
-        elif address == '[::]':
-            address = '[::1]'
+        if address in ("*", "0.0.0.0"):
+            address = "127.0.0.1"
+        elif address == "[::]":
+            address = "[::1]"
 
         return address, port
 
@@ -426,34 +424,33 @@ class NginxConfig(object):
         if self.binary is not None and (len(self.access_logs) < 1 or len(self.error_logs) < 1):
             try:
                 v_options = nginx_v(self.binary)
-                configure = v_options['configure']
+                configure = v_options["configure"]
                 # adding access or error logs from options only if they are empty
                 if len(self.access_logs) < 1:
-                    access_log_path = configure.get('http-log-path')
+                    access_log_path = configure.get("http-log-path")
                     if os.path.isfile(access_log_path) and access_log_path is not None:
-                        self.access_logs[access_log_path] = {'log_format': None}
+                        self.access_logs[access_log_path] = {"log_format": None}
                 if len(self.error_logs) < 1:
-                    error_log_path = configure.get('error-log-path')
+                    error_log_path = configure.get("error-log-path")
                     if os.path.isfile(error_log_path) and error_log_path is not None:
-                        self.error_logs[error_log_path] = {'log_level': 'error'}
+                        self.error_logs[error_log_path] = {"log_level": "error"}
             except Exception as e:
                 exception_name = e.__class__.__name__
-                context.log.error(
-                    'failed to get configured variables from %s -V due to %s' % (self.binary, exception_name))
-                context.log.debug('additional info:', exc_info=True)
+                context.log.error(f"failed to get configured variables from {self.binary} -V due to {exception_name}")
+                context.log.debug("additional info:", exc_info=True)
 
     def add_default_logs(self):
         """
         By default nginx uses logs placed in --prefix/logs/ directory
         This method tries to find and add them
         """
-        access_log_path = '%s/logs/access.log' % self.prefix
+        access_log_path = f"{self.prefix}/logs/access.log"
         if os.path.isfile(access_log_path) and access_log_path not in self.access_logs:
-            self.access_logs[access_log_path] = {'log_format': None}
+            self.access_logs[access_log_path] = {"log_format": None}
 
-        error_log_path = '%s/logs/error.log' % self.prefix
+        error_log_path = f"{self.prefix}/logs/error.log"
         if os.path.isfile(error_log_path) and error_log_path not in self.error_logs:
-            self.error_logs[error_log_path] = {'log_level': 'error'}
+            self.error_logs[error_log_path] = {"log_level": "error"}
 
     def run_ssl_analysis(self):
         """
@@ -480,7 +477,7 @@ class NginxConfig(object):
         Iterate through log file stores and remove ones that match exclude rules.
         """
         # Take comma-separated string of pathname patterns and separate them into individual patterns
-        exclude_rules = context.app_config.get('nginx', {}).get('exclude_logs', '').split(',')
+        exclude_rules = context.app_config.get("nginx", {}).get("exclude_logs", "").split(",")
 
         for rule in [x for x in exclude_rules if x]:  # skip potentially empty rules due to improper formatting
             # access logs
@@ -496,15 +493,14 @@ class NginxConfig(object):
         Iterate through log file stores and add permissions and if it is readable to the log data
         """
         for logs in (self.access_logs, self.error_logs):
-            for log_name in filter(lambda name: not name.startswith('syslog'), logs):
-
+            for log_name in filter(lambda name: not name.startswith("syslog"), logs):
                 info = get_filesystem_info(log_name)
-                logs[log_name]['permissions'] = info['permissions']
+                logs[log_name]["permissions"] = info["permissions"]
 
                 try:
-                    with open(log_name, 'r'):
+                    with open(log_name):
                         pass
-                except:
-                    logs[log_name]['readable'] = False
+                except Exception:
+                    logs[log_name]["readable"] = False
                 else:
-                    logs[log_name]['readable'] = True
+                    logs[log_name]["readable"] = True

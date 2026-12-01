@@ -191,6 +191,12 @@ fi
 
 
 %changelog
+* Tue Dec 01 2026 GetPageSpeed <info@getpagespeed.com> 1.8.20-1
+- 1.8.20-1
+- Collect stub_status and NGINX Plus API metrics over a unix socket: detect
+  "listen unix:..." status locations, and accept
+  stub_status = unix:/path.sock:/uri in agent.conf
+
 * Sun Nov 01 2026 GetPageSpeed <info@getpagespeed.com> 1.8.19-3
 - 1.8.19-3
 - Install on Amazon Linux 2 with EPEL enabled: require the Python 3.7 requests
