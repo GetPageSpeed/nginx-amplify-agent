@@ -1,3 +1,14 @@
+nginx-amplify-agent (1.8.21-1) stable; urgency=medium
+
+  * Parse stream servers that use server_name or set (config parser is now
+    our ngxparse fork instead of nginxinc's crossplane).
+  * Receive access logs over syslog on a unix socket.
+  * Report for every log whether the agent reads it.
+  * Certificate analysis: UTC expiry dates, certificates without a subject CN,
+    paths with spaces; unreadable certificates are logged as warnings.
+
+ -- GetPageSpeed <info@getpagespeed.com>  Thu, 03 Dec 2026 12:00:00 +0700
+
 nginx-amplify-agent (1.8.20-1) stable; urgency=medium
 
   * Collect stub_status and NGINX Plus API metrics over a unix socket.

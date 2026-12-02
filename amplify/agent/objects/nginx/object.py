@@ -21,6 +21,10 @@ __maintainer__ = "Mike Belov"
 __email__ = "dedm@nginx.com"
 
 
+# syslog log names already reported as not addressed to a listener (warn once per name per process)
+_UNREAD_SYSLOG_WARNED = set()
+
+
 class NginxObject(AbstractObject):
     type = "nginx"
 
@@ -247,15 +251,20 @@ class NginxObject(AbstractObject):
         tail = None
         try:
             if name.startswith("syslog"):
-                address_bucket = name.split(",", 1)[0]
-                host, port, address = net.ipv4_address(
-                    address=address_bucket.split("=")[1], full_format=True, silent=True
-                )
-                # Right now we assume AFNET address/port...e.g. no support for unix sockets
+                key = net.syslog_listener_key(name)
 
-                if address in context.listeners:
-                    port = int(port)  # socket requires integer port
-                    tail = SyslogTail(address=(host, port))
+                if key is not None and key in context.listeners:
+                    if key.startswith("unix:"):
+                        tail = SyslogTail(address=key)
+                    else:
+                        host, port = key.rsplit(":", 1)
+                        tail = SyslogTail(address=(host, int(port)))  # socket requires integer port
+                elif name not in _UNREAD_SYSLOG_WARNED:
+                    _UNREAD_SYSLOG_WARNED.add(name)
+                    context.log.warning(
+                        f'not reading "{name}": it is not addressed to an agent syslog listener '
+                        f"(see [listeners] in agent.conf)"
+                    )
             else:
                 tail = FileTail(name)
         except Exception as e:

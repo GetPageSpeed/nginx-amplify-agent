@@ -11,7 +11,7 @@ __maintainer__ = "Grant Hulegaard"
 __email__ = "grant.hulegaard@nginx.com"
 
 
-def ipv4_address(address=None, host='', port='80', full_format=False, silent=False):
+def ipv4_address(address=None, host="", port="80", full_format=False, silent=False):
     """
     Helper function that splits an ipv4 address and returns host, port combination.
 
@@ -30,20 +30,20 @@ def ipv4_address(address=None, host='', port='80', full_format=False, silent=Fal
     """
     # if no address, construct one from passed host/port and defaults
     if address is None:
-        address = ':'.join((host, port))
+        address = ":".join((host, port))
 
-    parts = address.rsplit(':', 1)  # TODO: Check to see if this .rsplit() lends itself to working with ipv6 a well
+    parts = address.rsplit(":", 1)  # TODO: Check to see if this .rsplit() lends itself to working with ipv6 a well
 
     # make sure we got all of the expected pieces
     if len(parts) < 2:
-        if '.' in parts[0] or '*' in parts[0]:
+        if "." in parts[0] or "*" in parts[0]:
             parts.append(port)
         else:
-            parts.insert(0, '')
+            parts.insert(0, "")
 
     # replace empty host with wildcard
-    if parts[0] == '':
-        parts[0] = '*'
+    if parts[0] == "":
+        parts[0] = "*"
 
     # sanity check (make sure port is int castable)
     try:
@@ -52,6 +52,42 @@ def ipv4_address(address=None, host='', port='80', full_format=False, silent=Fal
         if not silent:
             raise e
 
-    result = (parts[0], parts[1], ':'.join(parts))
+    result = (parts[0], parts[1], ":".join(parts))
 
     return result if full_format else result[:2]
+
+
+def syslog_listener_key(log_name):
+    """
+    Maps an nginx syslog log name to the key of the agent listener that would receive it.
+
+    Examples of log names:
+        syslog:server=unix:/run/x.sock,tag=amplify,severity=info,nohostname
+        syslog:server=127.0.0.1:12000,tag=amplify
+
+    :param log_name: String nginx log "path" as found in access_log/error_log
+    :return: String "unix:/abs/path" or the formatted ipv4 "host:port" (as stored in context.listeners); None if
+             the name has no parseable server= parameter
+    """
+    if not log_name.startswith("syslog:"):
+        return None
+
+    server = None
+    for param in log_name[len("syslog:") :].split(","):
+        param = param.strip()
+        if param.startswith("server="):
+            server = param[len("server=") :]
+            break
+
+    if not server:
+        return None
+
+    if server.startswith("unix:"):
+        return server if server[len("unix:") :].startswith("/") else None
+
+    try:
+        _, port, address = ipv4_address(address=server, full_format=True, silent=True)
+        int(port)
+    except ValueError:
+        return None
+    return address

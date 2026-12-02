@@ -7,7 +7,7 @@ import rstr
 from crossplane.lexer import _iterescape
 
 from amplify.agent.common.context import context
-from amplify.agent.common.util import http, subp
+from amplify.agent.common.util import http, net, subp
 from amplify.agent.common.util.glib import glib
 from amplify.agent.common.util.ssl import ssl_analysis
 from amplify.agent.objects.nginx.binary import nginx_v
@@ -493,7 +493,11 @@ class NginxConfig:
         Iterate through log file stores and add permissions and if it is readable to the log data
         """
         for logs in (self.access_logs, self.error_logs):
-            for log_name in filter(lambda name: not name.startswith("syslog"), logs):
+            for log_name in logs:
+                if log_name.startswith("syslog"):
+                    logs[log_name]["readable"] = net.syslog_listener_key(log_name) in (context.listeners or ())
+                    continue
+
                 info = get_filesystem_info(log_name)
                 logs[log_name]["permissions"] = info["permissions"]
 

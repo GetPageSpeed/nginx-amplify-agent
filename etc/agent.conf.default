@@ -40,6 +40,12 @@ remote = False
 keys = syslog-default
 
 [listener_syslog-default]
+# Receive access logs over syslog. Either a UDP address:
+#   address = 127.0.0.1:12000
+#   access_log syslog:server=127.0.0.1:12000,tag=amplify,severity=info <format>;
+# or a unix datagram socket (the agent creates it, group-writable):
+#   address = unix:/var/run/amplify-agent/syslog.sock
+#   access_log syslog:server=unix:/var/run/amplify-agent/syslog.sock,tag=amplify,severity=info <format>;
 address =
 
 [loggers]

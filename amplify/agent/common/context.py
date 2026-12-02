@@ -36,7 +36,7 @@ class Context(Singleton):
 
         # define vars
         self.cpu_last_check = 0
-        self.version_semver = (1, 8, 20)
+        self.version_semver = (1, 8, 21)
         self.version_build = 1
         self.uuid = None
         self.version = f"{'.'.join(map(str, self.version_semver))}-{self.version_build}"
@@ -181,7 +181,11 @@ class Context(Singleton):
                 listener_address = listener_definition.get("address")
                 # ...if there is an address...
                 if listener_address is not None:
-                    # ...try to format and save the ipv4 address into the context store.
+                    # ...a unix socket is stored as is...
+                    if listener_address.startswith("unix:/"):
+                        self.listeners.add(listener_address)
+                        continue
+                    # ...otherwise try to format and save the ipv4 address into the context store.
                     try:
                         _, _, formatted_address = net.ipv4_address(address=listener_address, full_format=True)
                         self.listeners.add(formatted_address)

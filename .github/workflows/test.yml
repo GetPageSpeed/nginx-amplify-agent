@@ -30,7 +30,7 @@ jobs:
           pip install pytest pytest-cov setuptools
           # Install all runtime dependencies
           pip install psutil netifaces requests netaddr gevent greenlet
-          pip install rstr ujson crossplane pymysql python-daemon flup lockfile
+          pip install rstr ujson ngxparse pymysql python-daemon flup lockfile
 
       - name: Install package
         run: |

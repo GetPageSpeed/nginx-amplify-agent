@@ -191,6 +191,16 @@ fi
 
 
 %changelog
+* Thu Dec 03 2026 GetPageSpeed <info@getpagespeed.com> 1.8.21-1
+- 1.8.21-1
+- Parse stream servers that use server_name or set: the config parser is now
+  our ngxparse fork instead of nginxinc's crossplane
+- Receive access logs over syslog on a unix socket:
+  [listener_*] address = unix:/path.sock in agent.conf
+- Report for every log whether the agent reads it, syslog targets included
+- Certificate analysis: UTC expiry dates, certificates without a subject CN,
+  paths with spaces; unreadable certificates are logged as warnings
+
 * Tue Dec 01 2026 GetPageSpeed <info@getpagespeed.com> 1.8.20-1
 - 1.8.20-1
 - Collect stub_status and NGINX Plus API metrics over a unix socket: detect
