@@ -191,6 +191,12 @@ fi
 
 
 %changelog
+* Tue Dec 08 2026 GetPageSpeed <info@getpagespeed.com> 1.8.22-1
+- 1.8.22-1
+- Read each request once: when a block also logs to an agent syslog
+  listener, its log file and other syslog targets are skipped and reported
+  with covered_by (reading both counted every request twice)
+
 * Thu Dec 03 2026 GetPageSpeed <info@getpagespeed.com> 1.8.21-1
 - 1.8.21-1
 - Parse stream servers that use server_name or set: the config parser is now

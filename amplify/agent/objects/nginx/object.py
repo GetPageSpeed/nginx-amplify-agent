@@ -308,6 +308,8 @@ class NginxObject(AbstractObject):
     def _setup_access_logs(self):
         # access logs
         for log_description, log_data in self.config.access_logs.items():
+            if log_data.get("covered_by"):
+                continue  # the same requests arrive over an agent syslog listener
             format_name = log_data["log_format"]
             log_format = self.config.log_formats.get(format_name)
             tail = self.__setup_pipeline(log_description)
@@ -325,6 +327,8 @@ class NginxObject(AbstractObject):
     def _setup_error_logs(self):
         # error logs
         for log_description, log_data in self.config.error_logs.items():
+            if log_data.get("covered_by"):
+                continue  # the same lines arrive over an agent syslog listener
             log_level = log_data["log_level"]
             tail = self.__setup_pipeline(log_description)
 

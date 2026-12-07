@@ -36,7 +36,7 @@ class Context(Singleton):
 
         # define vars
         self.cpu_last_check = 0
-        self.version_semver = (1, 8, 21)
+        self.version_semver = (1, 8, 22)
         self.version_build = 1
         self.uuid = None
         self.version = f"{'.'.join(map(str, self.version_semver))}-{self.version_build}"

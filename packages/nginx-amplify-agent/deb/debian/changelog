@@ -1,3 +1,11 @@
+nginx-amplify-agent (1.8.22-1) stable; urgency=medium
+
+  * Read each request once: when a block also logs to an agent syslog
+    listener, its log file and other syslog targets are skipped (reading both
+    counted every request twice).
+
+ -- GetPageSpeed <info@getpagespeed.com>  Tue, 08 Dec 2026 12:00:00 +0700
+
 nginx-amplify-agent (1.8.21-1) stable; urgency=medium
 
   * Parse stream servers that use server_name or set (config parser is now

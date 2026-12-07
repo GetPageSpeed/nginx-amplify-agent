@@ -47,6 +47,8 @@ class NginxConfig:
         self.log_formats = {}
         self.access_logs = {}
         self.error_logs = {}
+        self.access_log_blocks = []  # per block: (target, conditional, level) of its access_log directives
+        self.error_log_blocks = []
         self.test_errors = []
         self.tree = {}
         self.files = {}
@@ -96,6 +98,9 @@ class NginxConfig:
         # try to read from each log file to check if it can be parsed
         self._check_logs()
 
+        # skip logs whose requests also reach an agent syslog listener
+        self._mark_covered_logs()
+
         # dump access log files, access log formats, and error log files to the debug log
         context.log.debug(
             "parsed log formats, access logs, and error logs:"
@@ -127,6 +132,8 @@ class NginxConfig:
         self.plus_status_internal_urls = []
         self.api_external_urls = []
         self.api_internal_urls = []
+        self.access_log_blocks = []
+        self.error_log_blocks = []
 
         # go through and collect all logical data
         self._collect_data(self.subtree)
@@ -172,6 +179,8 @@ class NginxConfig:
             uses_variable = any("$" in arg for arg in args if not arg.startswith("if="))
             return not is_disabled and not uses_variable
 
+        block_access_logs, block_error_logs = [], []
+
         for stmt in block:
             directive = stmt["directive"]
             args = stmt["args"]
@@ -182,11 +191,10 @@ class NginxConfig:
                 if not path.startswith("syslog") and not path.startswith("/"):
                     path = os.path.join(self.prefix, path)
 
+                level = args[1] if len(args) > 1 and args[1] in ERROR_LOG_LEVELS else "error"  # nginx default
+                block_error_logs.append((path, False, ERROR_LOG_LEVELS.index(level)))
                 if path not in self.error_logs:
-                    if len(args) > 1 and args[1] in ERROR_LOG_LEVELS:
-                        self.error_logs[path] = {"log_level": args[1]}
-                    else:
-                        self.error_logs[path] = {"log_level": "error"}  # nginx default log level
+                    self.error_logs[path] = {"log_level": level}
 
             elif directive == "access_log" and usable_log_args(args):
                 path = args[0].replace('"', "").replace("'", "")
@@ -196,6 +204,7 @@ class NginxConfig:
 
                 format = args[1] if len(args) > 1 else None
                 self.access_logs[path] = {"log_format": format}
+                block_access_logs.append((path, any(arg.startswith("if=") for arg in args), 0))
 
             elif directive == "log_format":
                 name, strings = args[0], args[1:]
@@ -277,6 +286,11 @@ class NginxConfig:
 
             elif "block" in stmt:
                 self._collect_data(stmt["block"], ctx=ctx)
+
+        if block_access_logs:
+            self.access_log_blocks.append(block_access_logs)
+        if block_error_logs:
+            self.error_log_blocks.append(block_error_logs)
 
     @staticmethod
     def _is_plus_dashboard(stmt, ctx):
@@ -508,3 +522,53 @@ class NginxConfig:
                     logs[log_name]["readable"] = False
                 else:
                     logs[log_name]["readable"] = True
+
+    def _mark_covered_logs(self):
+        """
+        Marks logs the agent does not need to read with "covered_by": the log, in the same block, through which
+        the same requests (or error lines) already reach the agent. nginx writes each request to every
+        access_log of the block, so reading two of them would count it twice.
+
+        - A file the agent can read is covered only by an agent syslog listener log, which is then read instead.
+        - A log the agent cannot read (another program's syslog target, a file without permission) is covered
+          by any log it reads.
+        - A coverer must get everything the covered log gets: no if= condition and, for error_log, a level at
+          least as verbose.
+        - A log written by several blocks is covered only when every one of them covers it.
+
+        Runs after _check_logs, which sets "readable".
+        """
+        for logs, blocks in ((self.access_logs, self.access_log_blocks), (self.error_logs, self.error_log_blocks)):
+            covered_by = {}  # log name -> coverer, None once some block leaves it uncovered
+            for block in blocks:
+                for name, _, level in block:
+                    if name not in logs:
+                        continue
+                    coverer = self._log_coverer(logs, name, level, block)
+                    if coverer is None:
+                        covered_by[name] = None
+                    else:
+                        covered_by.setdefault(name, coverer)
+
+            for name, coverer in covered_by.items():
+                if coverer is not None:
+                    logs[name]["covered_by"] = coverer
+
+    @staticmethod
+    def _log_coverer(logs, name, level, block):
+        is_listener = name.startswith("syslog") and logs[name].get("readable")
+        if is_listener:
+            return None
+
+        is_read = logs[name].get("readable") and not name.startswith("syslog")
+        candidates = []
+        for other, conditional, other_level in block:
+            if other == name or other not in logs or conditional or other_level > level:
+                continue
+            if not logs[other].get("readable"):
+                continue
+            other_is_listener = other.startswith("syslog")
+            if is_read and not other_is_listener:
+                continue  # two files the agent reads are distinct sources, not duplicates
+            candidates.append((not other_is_listener, other))
+        return min(candidates)[1] if candidates else None
