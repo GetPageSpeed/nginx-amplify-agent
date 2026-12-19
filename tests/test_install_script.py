@@ -49,3 +49,40 @@ def test_rpm_pkg_cmd_fails_without_yum_or_dnf(tmp_path):
 def test_no_hardcoded_yum_commands():
     """Every RPM command must go through the detected package manager."""
     assert "yum ${assume_yes}" not in INSTALL_SH.read_text()
+
+
+@pytest.mark.parametrize(
+    "release, arch, supported",
+    [("44", "x86_64", True), ("45", "x86_64", True), ("43", "x86_64", False), ("45", "aarch64", False)],
+)
+def test_fedora_installer(tmp_path, release, arch, supported):
+    """Exercise Fedora detection and package selection without installing software."""
+    os_release = tmp_path / "os-release"
+    os_release.write_text(f'ID=fedora\nVERSION_ID="{release}"\n')
+    script = INSTALL_SH.read_text()
+    detect = script.split("get_os_name () {", 1)[1].split("\n}", 1)[0]
+    install = script.split("# Get OS name and codename", 1)[1].split("# Build config file", 1)[0]
+    commands = """
+uname() { echo ARCH; }
+lsb_release() { echo unused; }
+get_os_name () {
+DETECT
+}
+incr_step() { :; }
+detect_rpm_pkg_cmd() { rpm_pkg_cmd=dnf; }
+check_python() { echo "python $1"; }
+add_public_key_rpm() { echo "key $public_key_url_rpm"; }
+add_repo_rpm() { echo "repo $1/$os/$release"; }
+install_deb_or_rpm() { echo "$install_cmd"; }
+public_key_url_rpm_2023=modern
+assume_yes=-y
+"""
+    commands = commands.replace("ARCH", arch).replace("DETECT", detect.replace("/etc/os-release", str(os_release)))
+    result = subprocess.run(["/bin/sh", "-c", commands + install], capture_output=True, text=True)
+    if supported:
+        assert result.returncode == 0
+        for message in ("python 3", "key modern", f"repo 3/fedora/{release}", "dnf -y install"):
+            assert message in result.stdout
+    else:
+        assert result.returncode == 1
+        assert "repo " not in result.stdout

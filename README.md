@@ -4,6 +4,6 @@ The NGINX Amplify Agent is a Python application that provides system and NGINX m
 
 Please check the list of the supported operating systems [here](https://docs.nginx.com/nginx-amplify/faq/nginx-amplify-agent/#what-operating-systems-are-supported).
 
-This repository is not for installation purposes. To install the agent, please follow [this](https://docs.nginx.com/nginx-amplify/nginx-amplify-agent/install/installing-amplify-agent/) document.
+Use the [GetPageSpeed Amplify installer](https://amplify.getpagespeed.com/install.sh) with the API key from your dashboard. Fedora 44 and 45 are supported on x86_64. Fedora 43 and SLES packages are archived.
 
 For more information about NGINX Amplify, please check the official documentation [here](https://docs.nginx.com/nginx-amplify/).

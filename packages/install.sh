@@ -32,6 +32,14 @@ get_os_name () {
 
     centos_flavor="centos"
 
+    # Fedora images may lack lsb_release or identify as "Fedora Linux".
+    if [ -r /etc/os-release ] && [ "$( . /etc/os-release && printf '%s' "$ID" )" = fedora ]; then
+        os=fedora
+        release=$( . /etc/os-release && printf '%s' "$VERSION_ID" )
+        centos_flavor="Fedora $release"
+        return
+    fi
+
     # Use lsb_release if possible
     if command -V lsb_release > /dev/null 2>&1; then
         os=`lsb_release -is | tr '[:upper:]' '[:lower:]'`
@@ -166,7 +174,7 @@ check_python() {
                 printf "     ${sudo_cmd}apt-cache pkgnames | grep ${python_package_deb}\n"
                 printf "     ${sudo_cmd}apt-get install ${python_package_deb}\n\n"
                 ;;
-            centos|rhel|amzn)
+            centos|rhel|amzn|fedora)
                 printf "\033[32m Please check and install Python package:\033[0m\n\n"
                 printf "     ${sudo_cmd}${rpm_pkg_cmd:-yum} list ${python_package_rpm}\n"
                 printf "     ${sudo_cmd}${rpm_pkg_cmd:-yum} install ${python_package_rpm}\n\n"
@@ -561,15 +569,24 @@ case "$os" in
 
         install_deb_or_rpm
         ;;
-    centos|rhel|amzn)
+    centos|rhel|amzn|fedora)
         printf "\033[32m ${centos_flavor} detected.\033[0m\n"
 
+        if [ "$os" = fedora ]; then
+            case "$release-$(uname -m)" in
+                44-x86_64|45-x86_64) ;;
+                *)
+                    echo "The Fedora installer supports Fedora 44 and 45 on x86_64."
+                    exit 1
+                    ;;
+            esac
+        fi
         detect_rpm_pkg_cmd
 
         incr_step
 
         case "$os$release" in
-            rhel7|rhel8|rhel9|rhel10|centos7|centos8|centos9|centos10|amzn2|amzn2023)
+            rhel7|rhel8|rhel9|rhel10|centos7|centos8|centos9|centos10|amzn2|amzn2023|fedora*)
                 check_python 3
                 python_supported=3
                 ;;
