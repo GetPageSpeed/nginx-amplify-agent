@@ -85,7 +85,7 @@ jobs:
 
             # Select requirements file based on distro and copy to root
             # Python 3.6 distros (el7, el8, amzn2) need older gevent (<24.0)
-            # Python 3.9+ distros (el9, el10, fc*, sles16, amzn2023) can use modern gevent
+            # Python 3.9+ distros (el9, el10, fc*, amzn2023) can use modern gevent
             SOURCE_REQUIREMENTS="packages/nginx-amplify-agent/requirements.txt"
             DIST="<< parameters.dist >>"
             case "$DIST" in
@@ -95,7 +95,7 @@ jobs:
                   SOURCE_REQUIREMENTS="packages/nginx-amplify-agent/requirements-amzn2.txt"
                 fi
                 ;;
-              el9|el10|fc*|sles16|amzn2023)
+              el9|el10|fc*|amzn2023)
                 # Python 3.9+ - can use modern gevent
                 if [ -f "packages/nginx-amplify-agent/requirements-rhel9.txt" ]; then
                   SOURCE_REQUIREMENTS="packages/nginx-amplify-agent/requirements-rhel9.txt"
@@ -122,17 +122,11 @@ jobs:
           name: "Run the build"
           command: build
       - run:
-          name: "Check for RPM files and halt if none exist"
+          name: "Require the current agent binary RPM"
           command: |
-            set -x
-            if ls /output/*.rpm 1> /dev/null 2>&1; then
-              echo "RPM files found. Proceeding with persistence to workspace."
-            else
-              echo "No RPM files found. Halting the job."
-              # MyCI shim rewrites this CircleCI compatibility form to workflow cancellation.
-              curl --request POST --url https://circleci.com/api/v2/workflow/$CIRCLE_WORKFLOW_ID/cancel --header "Circle-Token: ${CIRCLE_TOKEN}"
-              circleci-agent step halt
-            fi
+            release=$(cat packages/version)
+            binary="/output/nginx-amplify-agent-${release}.<< parameters.dist >>.x86_64.rpm"
+            test -s "$binary" || { echo "Missing agent binary: $binary" >&2; exit 1; }
       - persist_to_workspace:
           root: /output
           paths:
@@ -156,6 +150,14 @@ jobs:
       - add_ssh_keys:
           fingerprints:
             - "8c:a4:dd:2c:47:4c:63:aa:90:0b:e0:d6:15:be:87:82"
+      - run:
+          name: "Check the live publisher matrix before upload"
+          command: |
+            ssh -o StrictHostKeyChecking=no "$GPS_BUILD_USER@$GPS_BUILD_SERVER" \
+              'source ~/buildstrap/matrix.sh && [[ -n "${dists[<< parameters.dist >>]:-}" ]]' || {
+              echo "Cannot confirm publication route for $DISTRO" >&2
+              exit 1
+            }
       - run:
           name: "Ensure project specific upload directory to avoid deploy collisions"
           command: >
@@ -486,43 +488,43 @@ workflows:
           name: verify-release-parity-amzn2023-x86_64
           requires: [deploy-amzn2023-x86_64]
 
-  build-fc43:
+  build-fc44:
     jobs:
       - verify-source-version:
-          name: verify-source-version-fc43-x86_64
+          name: verify-source-version-fc44-x86_64
       - build-rpm:
           context: build-deps
-          dist: fc43
-          name: build-fc43-x86_64
-          requires: [verify-source-version-fc43-x86_64]
+          dist: fc44
+          name: build-fc44-x86_64
+          requires: [verify-source-version-fc44-x86_64]
       - deploy-rpm:
           arch: x86_64
           context: deploy
-          dist: fc43
-          name: deploy-fc43-x86_64
-          requires: [build-fc43-x86_64]
+          dist: fc44
+          name: deploy-fc44-x86_64
+          requires: [build-fc44-x86_64]
       - verify-release-parity:
-          name: verify-release-parity-fc43-x86_64
-          requires: [deploy-fc43-x86_64]
+          name: verify-release-parity-fc44-x86_64
+          requires: [deploy-fc44-x86_64]
 
-  build-sles16:
+  build-fc45:
     jobs:
       - verify-source-version:
-          name: verify-source-version-sles16-x86_64
+          name: verify-source-version-fc45-x86_64
       - build-rpm:
           context: build-deps
-          dist: sles16
-          name: build-sles16-x86_64
-          requires: [verify-source-version-sles16-x86_64]
+          dist: fc45
+          name: build-fc45-x86_64
+          requires: [verify-source-version-fc45-x86_64]
       - deploy-rpm:
           arch: x86_64
           context: deploy
-          dist: sles16
-          name: deploy-sles16-x86_64
-          requires: [build-sles16-x86_64]
+          dist: fc45
+          name: deploy-fc45-x86_64
+          requires: [build-fc45-x86_64]
       - verify-release-parity:
-          name: verify-release-parity-sles16-x86_64
-          requires: [deploy-sles16-x86_64]
+          name: verify-release-parity-fc45-x86_64
+          requires: [deploy-fc45-x86_64]
 
   build-focal:
     jobs:

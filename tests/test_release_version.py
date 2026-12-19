@@ -283,3 +283,13 @@ def test_integration_jobs_assert_installed_runtime_version():
             ), name
             assert "sys.path.insert" not in block, name
         assert 'test "$actual" = "$expected"' in block, name
+
+
+def test_rpm_publication_lanes():
+    """Require a current agent binary and validate routing before the asynchronous upload."""
+    config = (ROOT / ".circleci/config.yml").read_text()
+    assert set(re.findall(r"^  build-((?:fc|sles)\d+):", config, re.MULTILINE)) == {"fc44", "fc45"}
+    rpm = config.split("  build-rpm:\n", 1)[1].split("  build-deb:\n", 1)[0]
+    assert "nginx-amplify-agent-${release}.<< parameters.dist >>.x86_64.rpm" in rpm
+    assert rpm.index("source ~/buildstrap/matrix.sh") < rpm.index("scp ")
+    assert "dists[" in rpm
