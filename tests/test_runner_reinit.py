@@ -14,7 +14,6 @@ libev loop (hub.loop.reinit() -> libev ev_loop_fork) and runs _on_fork on the
 threadpool/resolver. See https://www.gevent.org/api/gevent.html#gevent.reinit
 """
 
-import os
 import subprocess
 import sys
 import textwrap
@@ -50,12 +49,18 @@ def test_do_action_calls_reinit_inside_context_before_app_run():
         reinit.side_effect = lambda: call_log.append("reinit")
         runner.do_action()
 
-    assert call_log == ["enter_context", "reinit", "app.run", "exit_context"], (
-        f"reinit must run inside the daemon context and BEFORE app.run; " f"got order: {call_log}"
-    )
+    assert call_log == [
+        "enter_context",
+        "reinit",
+        "app.run",
+        "exit_context",
+    ], f"reinit must run inside the daemon context and BEFORE app.run; got order: {call_log}"
 
 
-@pytest.mark.skipif(not hasattr(os, "fork"), reason="fork required")
+@pytest.mark.skipif(
+    not sys.platform.startswith("linux"),
+    reason="the daemon fork path ships on Linux only; forking a gevent process hangs intermittently on macOS",
+)
 def test_gevent_reinit_repairs_child_hub_after_fork():
     """End-to-end: parent warms the hub, forks, child calls reinit and uses
     gevent successfully.
@@ -103,4 +108,4 @@ def test_gevent_reinit_repairs_child_hub_after_fork():
         capture_output=True,
         timeout=15,
     )
-    assert result.returncode == 0, f"child failed with exit {result.returncode}; " f"stderr={result.stderr.decode()!r}"
+    assert result.returncode == 0, f"child failed with exit {result.returncode}; stderr={result.stderr.decode()!r}"
