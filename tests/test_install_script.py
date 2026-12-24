@@ -86,3 +86,33 @@ assume_yes=-y
     else:
         assert result.returncode == 1
         assert "repo " not in result.stdout
+
+
+@pytest.mark.parametrize("codename", ["noble", "resolute"])
+def test_ubuntu_installer_uses_python3_and_the_release_suite(tmp_path, codename):
+    """Route a supported Ubuntu release to the Python 3 package in its own suite."""
+    os_release = tmp_path / "os-release"
+    os_release.write_text("ID=ubuntu\n")
+    script = INSTALL_SH.read_text()
+    detect = script.split("get_os_name () {", 1)[1].split("\n}", 1)[0]
+    install = script.split("# Get OS name and codename", 1)[1].split("# Build config file", 1)[0]
+    commands = """
+lsb_release() { case "$1" in -is) echo Ubuntu ;; -cs) echo CODENAME ;; -rs) echo 26.04 ;; esac; }
+get_os_name () {
+DETECT
+}
+incr_step() { :; }
+dpkg() { return 0; }
+check_python() { echo "python $1"; }
+add_public_key_deb() { echo "key deb"; }
+add_repo_deb() { echo "repo $1/$os/$codename"; }
+install_deb_or_rpm() { echo "$install_cmd"; }
+assume_yes=-y
+"""
+    commands = commands.replace("CODENAME", codename).replace(
+        "DETECT", detect.replace("/etc/os-release", str(os_release))
+    )
+    result = subprocess.run(["/bin/sh", "-c", commands + install], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    for message in ("python 3", "key deb", f"repo 3/ubuntu/{codename}", "apt-get -y install"):
+        assert message in result.stdout
