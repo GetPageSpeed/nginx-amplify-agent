@@ -176,7 +176,7 @@ def test_each_distro_workflow_verifies_after_deploy():
     config = (ROOT / ".circleci/config.yml").read_text()
     workflows = config.split("\nworkflows:\n", 1)[1]
     blocks = re.findall(r"^  (build-[a-z0-9]+):\n(.*?)(?=^  build-|\Z)", workflows, re.MULTILINE | re.DOTALL)
-    assert len(blocks) == 13
+    assert len(blocks) == 14
     names = []
     for workflow, block in blocks:
         deploy = re.search(r"^          name: (deploy-[a-z0-9_-]+)$", block, re.MULTILINE)
@@ -204,7 +204,7 @@ def test_each_distro_workflow_separates_build_and_deploy_contexts():
     assert "org-global" not in config
     workflows = config.split("\nworkflows:\n", 1)[1]
     blocks = re.findall(r"^  (build-[a-z0-9]+):\n(.*?)(?=^  build-|\Z)", workflows, re.MULTILINE | re.DOTALL)
-    assert len(blocks) == 13
+    assert len(blocks) == 14
     for workflow, block in blocks:
         build = block.split("      - build-", 1)[1].split("      - deploy-", 1)[0]
         deploy = block.split("      - deploy-", 1)[1].split("      - verify-release-parity:", 1)[0]

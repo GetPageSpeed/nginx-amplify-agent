@@ -228,6 +228,7 @@ jobs:
 
             # Select requirements file based on suite
             # Ubuntu focal (20.04) has Python 3.8, jammy (22.04) has 3.10, noble (24.04) has 3.12
+            # Ubuntu resolute (26.04) has Python 3.14
             # Debian bookworm has Python 3.11
             # All modern enough to use rhel9 requirements
             REQUIREMENTS_FILE="packages/nginx-amplify-agent/requirements.txt"
@@ -273,7 +274,10 @@ jobs:
           name: "Install build dependencies"
           command: |
             apt-get update
-            apt-get install -y python3-pip python3-setuptools dh-python debhelper
+            # python3-dev: netifaces has no wheel for current Pythons and compiles
+            # against Python.h. Older suites got it as a python3-pip Recommends;
+            # resolute's apt leaves that Recommends out.
+            apt-get install -y python3-pip python3-setuptools dh-python debhelper python3-dev
       - run:
           name: "Build DEB package"
           command: |
@@ -576,6 +580,23 @@ workflows:
       - verify-release-parity:
           name: verify-release-parity-noble-amd64
           requires: [deploy-noble-amd64]
+
+  build-resolute:
+    jobs:
+      - build-deb:
+          context: build-deps
+          suite: ubuntu-resolute
+          arch: amd64
+          name: build-resolute-amd64
+      - deploy-deb:
+          arch: amd64
+          context: deploy
+          suite: ubuntu-resolute
+          name: deploy-resolute-amd64
+          requires: [build-resolute-amd64]
+      - verify-release-parity:
+          name: verify-release-parity-resolute-amd64
+          requires: [deploy-resolute-amd64]
 
   build-bookworm:
     jobs:
